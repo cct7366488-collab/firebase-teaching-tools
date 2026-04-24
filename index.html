@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>即時文字雲 | 森林經營研習</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #1a3a0f 0%, #2d5016 50%, #4a7c1f 100%);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .container {
+    max-width: 720px;
+    width: 100%;
+    text-align: center;
+  }
+  h1 {
+    font-size: 2.5rem;
+    margin-bottom: 12px;
+    letter-spacing: 2px;
+  }
+  .subtitle {
+    font-size: 1.1rem;
+    opacity: 0.85;
+    margin-bottom: 40px;
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-top: 30px;
+  }
+  @media (max-width: 600px) {
+    .cards { grid-template-columns: 1fr; }
+    h1 { font-size: 2rem; }
+  }
+  .card {
+    background: rgba(255,255,255,0.12);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 16px;
+    padding: 30px 20px;
+    text-decoration: none;
+    color: #fff;
+    transition: all 0.25s;
+  }
+  .card:hover {
+    background: rgba(255,255,255,0.2);
+    transform: translateY(-4px);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+  }
+  .icon { font-size: 3rem; margin-bottom: 12px; display: block; }
+  .card h2 { font-size: 1.4rem; margin-bottom: 8px; }
+  .card p { font-size: 0.95rem; opacity: 0.85; }
+  .info {
+    margin-top: 40px;
+    padding: 20px;
+    background: rgba(0,0,0,0.2);
+    border-radius: 12px;
+    font-size: 0.9rem;
+    opacity: 0.9;
+    text-align: left;
+    line-height: 1.7;
+  }
+  .info strong { color: #7dd850; }
+  code {
+    background: rgba(0,0,0,0.3);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.85em;
+  }
+</style>
+</head>
+<body>
+  <div class="container">
+    <h1>🌲 即時文字雲</h1>
+    <p class="subtitle">森林經營研習互動工具 · Firebase 雲端同步</p>
+
+    <div class="cards">
+      <a href="submit.html" class="card">
+        <span class="icon">📝</span>
+        <h2>提交關鍵字</h2>
+        <p>學生／參與者入口<br>在手機或平板開啟</p>
+      </a>
+      <a href="display.html" class="card" target="_blank">
+        <span class="icon">📊</span>
+        <h2>公開展示頁</h2>
+        <p>講者／大螢幕使用<br>即時文字雲動態更新</p>
+      </a>
+    </div>
+
+    <div class="info">
+      <p><strong>使用方式：</strong></p>
+      <p>1. 在大螢幕開啟 <code>display.html</code><br>
+      2. 參與者掃 QR Code 或連結進入 <code>submit.html</code><br>
+      3. 每人提交一個詞，大螢幕即時更新文字雲</p>
+      <p style="margin-top: 12px;"><strong>技術說明：</strong></p>
+      <p>資料儲存於 Firebase Firestore（<code>asia-east1</code> 台灣區域），採加固版安全規則（僅允許新增、欄位與長度限制、禁止改／刪），前端使用 <code>onSnapshot</code> 即時監聽。</p>
+    </div>
+  </div>
+</body>
+</html>

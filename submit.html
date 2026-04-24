@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>提交關鍵字 | 即時文字雲</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #2d5016 0%, #3d7020 50%, #5ca030 100%);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .card {
+    background: rgba(255,255,255,0.12);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 20px;
+    padding: 40px 30px;
+    width: 100%;
+    max-width: 480px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+  }
+  h1 { font-size: 1.8rem; text-align: center; margin-bottom: 8px; }
+  .subtitle { text-align: center; opacity: 0.85; margin-bottom: 28px; font-size: 0.95rem; }
+  label { display: block; margin-bottom: 8px; font-weight: 500; }
+  input[type="text"] {
+    width: 100%;
+    padding: 14px 16px;
+    font-size: 1.15rem;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-radius: 12px;
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+    outline: none;
+    transition: all 0.2s;
+  }
+  input[type="text"]::placeholder { color: rgba(255,255,255,0.6); }
+  input[type="text"]:focus {
+    border-color: #fff;
+    background: rgba(255,255,255,0.22);
+  }
+  .hint { font-size: 0.85rem; opacity: 0.75; margin-top: 6px; }
+  button {
+    width: 100%;
+    padding: 16px;
+    margin-top: 18px;
+    font-size: 1.1rem;
+    font-weight: 600;
+    border: none;
+    border-radius: 12px;
+    background: #fff;
+    color: #2d5016;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,0.2); }
+  button:active:not(:disabled) { transform: translateY(0); }
+  button:disabled { opacity: 0.6; cursor: not-allowed; }
+  .status {
+    margin-top: 18px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 0.95rem;
+    text-align: center;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .status.success { background: rgba(46,204,113,0.25); border: 1px solid rgba(46,204,113,0.5); }
+  .status.error { background: rgba(231,76,60,0.25); border: 1px solid rgba(231,76,60,0.5); }
+  .status.idle { background: rgba(255,255,255,0.05); opacity: 0.7; }
+  .counter {
+    text-align: center;
+    margin-top: 24px;
+    font-size: 0.9rem;
+    opacity: 0.85;
+  }
+  .counter strong { font-size: 1.3rem; color: #fff; }
+  footer {
+    margin-top: 24px;
+    font-size: 0.8rem;
+    opacity: 0.65;
+    text-align: center;
+  }
+  footer a { color: #fff; text-decoration: underline; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>🌲 提交關鍵字</h1>
+    <p class="subtitle">輸入一個詞，加入即時文字雲</p>
+
+    <form id="submitForm">
+      <label for="wordInput">你的關鍵字</label>
+      <input
+        type="text"
+        id="wordInput"
+        placeholder="例如：森林碳匯"
+        maxlength="30"
+        required
+        autocomplete="off"
+      >
+      <div class="hint">最多 30 字，送出後會匿名顯示在大螢幕</div>
+      <button type="submit" id="submitBtn">送出</button>
+    </form>
+
+    <div class="status idle" id="status">等待您的輸入</div>
+
+    <div class="counter">
+      目前已收集 <strong id="totalCount">—</strong> 筆
+    </div>
+  </div>
+
+  <footer>
+    <a href="display.html" target="_blank">查看公開展示頁 →</a>
+  </footer>
+
+<script type="module">
+import {
+  db, collection, addDoc, onSnapshot, serverTimestamp
+} from "./firebase-init.js";
+
+const form = document.getElementById("submitForm");
+const input = document.getElementById("wordInput");
+const btn = document.getElementById("submitBtn");
+const status = document.getElementById("status");
+const totalCountEl = document.getElementById("totalCount");
+
+const wordsCol = collection(db, "wordcloud_words");
+
+// 監聽總數，即時更新
+onSnapshot(wordsCol, (snap) => {
+  totalCountEl.textContent = snap.size;
+});
+
+function setStatus(msg, type) {
+  status.textContent = msg;
+  status.className = "status " + type;
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const word = input.value.trim();
+  if (!word) return;
+  if (word.length > 30) {
+    setStatus("⚠️ 超過 30 字，請縮短", "error");
+    return;
+  }
+
+  btn.disabled = true;
+  setStatus("送出中…", "idle");
+
+  try {
+    await addDoc(wordsCol, {
+      word: word,
+      created_at: serverTimestamp(),
+    });
+    setStatus("✅ 已送出：" + word, "success");
+    input.value = "";
+    input.focus();
+  } catch (err) {
+    console.error(err);
+    setStatus("❌ 送出失敗：" + (err.message || err.code || "未知錯誤"), "error");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+input.focus();
+</script>
+</body>
+</html>

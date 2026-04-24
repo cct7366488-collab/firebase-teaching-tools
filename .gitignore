@@ -1,0 +1,30 @@
+# Node / npm
+node_modules/
+npm-debug.log*
+.npm/
+
+# Firebase CLI 產物
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# 環境變數與憑證（本專案前端 apiKey 是公開的，可保留於原始碼；若未來加 service account JSON 請改放此處）
+.env
+.env.local
+service-account*.json
+
+# 作業系統
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 編輯器
+.vscode/
+.idea/
+*.swp
+
+# 備份與臨時
+*.bak
+*.bak-*
+*.tmp

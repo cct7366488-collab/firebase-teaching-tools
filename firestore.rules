@@ -1,0 +1,42 @@
+rules_version = '2';
+
+// ============================================================
+// Firestore 安全規則 - 加固版白名單
+// 建立日期：2026-04-24
+// 作者：陳朝圳（透過 Claude Code 協助建立）
+//
+// 設計原則：
+// 1. 白名單（未列出的集合一律禁止）
+// 2. 最小權限（僅開放必要動作）
+// 3. 欄位與長度限制（防止資料注入與配額耗盡）
+// 4. update/delete 預設禁止（資料不可被學生端竄改）
+// ============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ----------------------------------------------------------
+    // 範例集合：即時文字雲（wordcloud_words）
+    // 用途：學生端提交關鍵字，公開展示頁即時更新
+    // ----------------------------------------------------------
+    match /wordcloud_words/{document} {
+      allow read: if true;
+
+      allow create: if
+        request.resource.data.keys().hasOnly(['word', 'created_at'])
+        && request.resource.data.word is string
+        && request.resource.data.word.size() > 0
+        && request.resource.data.word.size() < 50
+        && request.resource.data.created_at is timestamp;
+
+      allow update, delete: if false;
+    }
+
+    // ----------------------------------------------------------
+    // 預設拒絕：未列出的集合一律禁止讀寫
+    // ----------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

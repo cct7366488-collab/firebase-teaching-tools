@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>即時文字雲 | 公開展示</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; width: 100%; overflow: hidden; }
+  body {
+    font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    background: radial-gradient(ellipse at center, #0f2e0f 0%, #000 100%);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 18px 32px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(0,0,0,0.4);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .title {
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+  }
+  .title::before { content: "🌲 "; }
+  .stats {
+    display: flex;
+    gap: 28px;
+    font-size: 0.95rem;
+  }
+  .stat { text-align: right; }
+  .stat .num {
+    font-size: 1.6rem;
+    font-weight: 700;
+    color: #7dd850;
+    display: block;
+    line-height: 1;
+  }
+  .stat .label {
+    font-size: 0.75rem;
+    opacity: 0.7;
+    letter-spacing: 1px;
+  }
+  .live-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ff4444;
+    margin-right: 6px;
+    animation: pulse 1.5s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+  #cloudWrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+  }
+  #cloudCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .empty-state {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    opacity: 0.5;
+    font-size: 1.3rem;
+  }
+  .empty-state .hint {
+    font-size: 1rem;
+    margin-top: 10px;
+    opacity: 0.6;
+  }
+  .ticker {
+    padding: 10px 32px;
+    background: rgba(0,0,0,0.5);
+    border-top: 1px solid rgba(255,255,255,0.08);
+    font-size: 0.9rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ticker .label { color: #7dd850; font-weight: 600; margin-right: 12px; }
+  .ticker .word { margin-right: 16px; opacity: 0.85; }
+  .new { animation: flash 1.5s ease-out; }
+  @keyframes flash {
+    0% { color: #ffeb3b; }
+    100% { color: inherit; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="title">即時文字雲 · 森林經營研習</div>
+    <div class="stats">
+      <div class="stat">
+        <span class="num" id="totalCount">0</span>
+        <span class="label"><span class="live-dot"></span>累計提交</span>
+      </div>
+      <div class="stat">
+        <span class="num" id="uniqueCount">0</span>
+        <span class="label">不同詞彙</span>
+      </div>
+    </div>
+  </header>
+
+  <div id="cloudWrap">
+    <canvas id="cloudCanvas"></canvas>
+    <div class="empty-state" id="emptyState">
+      等待提交中…
+      <div class="hint">請掃描 QR Code 或進入 submit.html 參與</div>
+    </div>
+  </div>
+
+  <div class="ticker">
+    <span class="label">最新提交：</span>
+    <span id="tickerWords">—</span>
+  </div>
+
+<script src="https://cdn.jsdelivr.net/npm/wordcloud@1.2.2/src/wordcloud2.min.js"></script>
+<script type="module">
+import {
+  db, collection, onSnapshot, query, orderBy, limit
+} from "./firebase-init.js";
+
+const canvas = document.getElementById("cloudCanvas");
+const wrap = document.getElementById("cloudWrap");
+const totalCountEl = document.getElementById("totalCount");
+const uniqueCountEl = document.getElementById("uniqueCount");
+const emptyState = document.getElementById("emptyState");
+const tickerWords = document.getElementById("tickerWords");
+
+// --- canvas 尺寸自適應 ---
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = wrap.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  canvas.style.width = rect.width + "px";
+  canvas.style.height = rect.height + "px";
+}
+resizeCanvas();
+window.addEventListener("resize", () => {
+  resizeCanvas();
+  if (lastWordList.length > 0) renderCloud(lastWordList);
+});
+
+// --- 文字雲渲染 ---
+let lastWordList = [];
+function renderCloud(wordList) {
+  if (!wordList.length) {
+    emptyState.style.display = "block";
+    return;
+  }
+  emptyState.style.display = "none";
+
+  const maxCount = wordList[0][1];
+  const minSize = 20;
+  const maxSize = Math.min(canvas.width, canvas.height) * 0.18;
+
+  WordCloud(canvas, {
+    list: wordList,
+    gridSize: 12,
+    weightFactor: (size) => {
+      // size 為出現次數，用比例映射到像素
+      return minSize + (size / maxCount) * (maxSize - minSize);
+    },
+    fontFamily: '"Noto Sans TC", "Microsoft JhengHei", sans-serif',
+    color: () => {
+      const palette = ["#7dd850", "#a8e06e", "#c8ed90", "#ffeb3b", "#ffc947", "#ff9800", "#ffffff"];
+      return palette[Math.floor(Math.random() * palette.length)];
+    },
+    backgroundColor: "transparent",
+    rotateRatio: 0.3,
+    rotationSteps: 2,
+    shuffle: false,
+    drawOutOfBound: false,
+    shrinkToFit: true,
+  });
+}
+
+// --- Firestore 即時監聽 ---
+const wordsCol = collection(db, "wordcloud_words");
+const q = query(wordsCol, orderBy("created_at", "desc"), limit(500));
+
+let firstSnapshot = true;
+onSnapshot(q, (snap) => {
+  const counts = new Map();
+  const recent = [];
+
+  snap.forEach((docSnap) => {
+    const word = docSnap.data().word;
+    if (typeof word !== "string" || !word.trim()) return;
+    counts.set(word, (counts.get(word) || 0) + 1);
+    if (recent.length < 15) recent.push(word);
+  });
+
+  // 轉為 wordcloud2.js 格式：[[word, count], ...]，依 count 降序
+  const wordList = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+
+  totalCountEl.textContent = snap.size;
+  uniqueCountEl.textContent = counts.size;
+  tickerWords.innerHTML = recent.map((w, i) =>
+    `<span class="word ${i === 0 && !firstSnapshot ? "new" : ""}">${escapeHtml(w)}</span>`
+  ).join("");
+
+  lastWordList = wordList;
+  renderCloud(wordList);
+  firstSnapshot = false;
+});
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+}
+</script>
+</body>
+</html>
