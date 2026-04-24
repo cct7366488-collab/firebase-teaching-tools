@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>投票結果 | 公開展示</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; width: 100%; overflow: hidden; }
+  body {
+    font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    background: radial-gradient(ellipse at top, #1a3a0f 0%, #000 100%);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 18px 36px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: rgba(0,0,0,0.4);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .title {
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+  .title::before { content: "🗳️  "; }
+  .stats { display: flex; gap: 28px; }
+  .stat { text-align: right; }
+  .stat .num {
+    font-size: 1.8rem;
+    font-weight: 700;
+    color: #7dd850;
+    display: block;
+    line-height: 1;
+  }
+  .stat .label {
+    font-size: 0.78rem;
+    opacity: 0.7;
+    letter-spacing: 1px;
+  }
+  .live-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ff4444;
+    margin-right: 6px;
+    animation: pulse 1.5s infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1 } 50% { opacity: 0.3 } }
+
+  main {
+    flex: 1;
+    padding: 40px 60px;
+    overflow-y: auto;
+  }
+  .question {
+    font-size: 2.3rem;
+    font-weight: 800;
+    line-height: 1.4;
+    margin-bottom: 36px;
+    text-align: center;
+  }
+  .bars {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  .bar .letter {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: rgba(125,216,80,0.2);
+    color: #7dd850;
+    font-weight: 800;
+    font-size: 1.6rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .bar .track {
+    flex: 1;
+    position: relative;
+    height: 58px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .bar .fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    background: linear-gradient(90deg, #3d7020, #7dd850);
+    transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    border-radius: 10px;
+  }
+  .bar .bar-text {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 1.15rem;
+    font-weight: 600;
+    z-index: 2;
+  }
+  .bar .bar-text .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 20px; }
+  .bar .bar-text .count {
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .bar .bar-text .pct {
+    font-size: 0.9rem;
+    opacity: 0.8;
+    font-weight: 400;
+  }
+  .bar.winner .fill { background: linear-gradient(90deg, #d4a017, #ffeb3b); }
+  .bar.winner .letter { background: rgba(255,235,59,0.25); color: #ffeb3b; }
+
+  .empty-state {
+    text-align: center;
+    margin-top: 120px;
+    opacity: 0.6;
+  }
+  .empty-state h2 { font-size: 1.8rem; margin-bottom: 14px; }
+  .empty-state p { font-size: 1.1rem; }
+
+  .closed-badge {
+    display: inline-block;
+    margin-left: 14px;
+    padding: 4px 14px;
+    background: rgba(231,76,60,0.25);
+    border: 1px solid rgba(231,76,60,0.5);
+    border-radius: 20px;
+    font-size: 0.95rem;
+    font-weight: 500;
+    vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="title">即時投票結果</div>
+    <div class="stats">
+      <div class="stat">
+        <span class="num" id="totalCount">0</span>
+        <span class="label"><span class="live-dot"></span>總票數</span>
+      </div>
+      <div class="stat">
+        <span class="num" id="leaderLetter">—</span>
+        <span class="label">目前領先</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="content">
+      <div class="empty-state">
+        <h2>📡 讀取中…</h2>
+      </div>
+    </div>
+  </main>
+
+<script type="module">
+import {
+  db, collection, doc, onSnapshot
+} from "./firebase-init.js";
+
+const POLL_ID = "current";
+const LETTERS = ["A","B","C","D","E","F","G","H","I","J"];
+
+const content = document.getElementById("content");
+const totalCountEl = document.getElementById("totalCount");
+const leaderLetterEl = document.getElementById("leaderLetter");
+
+let currentPoll = null;
+let latestVoteCounts = [];
+
+// 監聽題目
+const pollRef = doc(db, "polls", POLL_ID);
+onSnapshot(pollRef, (snap) => {
+  if (!snap.exists()) {
+    currentPoll = null;
+    content.innerHTML = `
+      <div class="empty-state">
+        <h2>⏸ 目前沒有進行中的投票</h2>
+        <p>請老師透過 Claude Code 發布題目</p>
+      </div>`;
+    return;
+  }
+  currentPoll = snap.data();
+  render();
+});
+
+// 監聽投票
+onSnapshot(collection(db, "votes"), (snap) => {
+  const counts = new Array(10).fill(0);
+  let total = 0;
+  snap.forEach(d => {
+    const v = d.data();
+    if (v.poll_id !== POLL_ID) return;
+    const idx = v.option_index;
+    if (typeof idx !== "number" || idx < 0 || idx >= 10) return;
+    counts[idx]++;
+    total++;
+  });
+  latestVoteCounts = counts;
+  totalCountEl.textContent = total;
+  render();
+});
+
+function render() {
+  if (!currentPoll) return;
+  const opts = (currentPoll.options || []).slice(0, 10);
+  const counts = latestVoteCounts.slice(0, opts.length);
+  const max = Math.max(1, ...counts);
+  const total = counts.reduce((a, b) => a + b, 0);
+  const leaderIdx = counts.indexOf(Math.max(...counts));
+  const hasVotes = total > 0;
+
+  leaderLetterEl.textContent = hasVotes ? LETTERS[leaderIdx] : "—";
+
+  const closedBadge = currentPoll.active === false
+    ? '<span class="closed-badge">投票已結束</span>' : "";
+
+  const barsHtml = opts.map((opt, i) => {
+    const count = counts[i] || 0;
+    const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+    const widthPct = (count / max) * 100;
+    const isWinner = hasVotes && i === leaderIdx && count > 0;
+    return `
+      <div class="bar ${isWinner ? "winner" : ""}">
+        <div class="letter">${LETTERS[i]}</div>
+        <div class="track">
+          <div class="fill" style="width: ${widthPct}%;"></div>
+          <div class="bar-text">
+            <span class="label">${escapeHtml(opt)}</span>
+            <span class="count">${count}<span class="pct">（${pct}%）</span></span>
+          </div>
+        </div>
+      </div>`;
+  }).join("");
+
+  content.innerHTML = `
+    <div class="question">${escapeHtml(currentPoll.question || "")}${closedBadge}</div>
+    <div class="bars">${barsHtml}</div>
+  `;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+</script>
+</body>
+</html>

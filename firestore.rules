@@ -16,7 +16,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ----------------------------------------------------------
-    // 範例集合：即時文字雲（wordcloud_words）
+    // 集合：即時文字雲（wordcloud_words）
     // 用途：學生端提交關鍵字，公開展示頁即時更新
     // ----------------------------------------------------------
     match /wordcloud_words/{document} {
@@ -27,6 +27,37 @@ service cloud.firestore {
         && request.resource.data.word is string
         && request.resource.data.word.size() > 0
         && request.resource.data.word.size() < 50
+        && request.resource.data.created_at is timestamp;
+
+      allow update, delete: if false;
+    }
+
+    // ----------------------------------------------------------
+    // 集合：投票題目（polls）
+    // 用途：老師透過 Firebase MCP 建立投票題目；學生端、展示頁僅讀取
+    // 寫入一律禁止（由管理者經 Admin SDK 建立，繞過規則）
+    // ----------------------------------------------------------
+    match /polls/{pollId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // ----------------------------------------------------------
+    // 集合：投票紀錄（votes）
+    // 用途：學生端寫入一筆投票；展示頁即時統計
+    // 限 create、欄位與範圍驗證；禁止改／刪
+    // ----------------------------------------------------------
+    match /votes/{voteId} {
+      allow read: if true;
+
+      allow create: if
+        request.resource.data.keys().hasOnly(['poll_id', 'option_index', 'created_at'])
+        && request.resource.data.poll_id is string
+        && request.resource.data.poll_id.size() > 0
+        && request.resource.data.poll_id.size() < 60
+        && request.resource.data.option_index is int
+        && request.resource.data.option_index >= 0
+        && request.resource.data.option_index < 10
         && request.resource.data.created_at is timestamp;
 
       allow update, delete: if false;

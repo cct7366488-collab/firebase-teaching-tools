@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>投票 | 森林經營研習</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #2d5016 0%, #3d7020 50%, #5ca030 100%);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .card {
+    background: rgba(255,255,255,0.12);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 20px;
+    padding: 32px 26px;
+    width: 100%;
+    max-width: 520px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+  }
+  .title-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    font-size: 0.85rem;
+    opacity: 0.8;
+  }
+  .title-bar .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #7dd850;
+    margin-right: 6px;
+    animation: pulse 1.5s infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1 } 50% { opacity: 0.3 } }
+  .question {
+    font-size: 1.4rem;
+    font-weight: 700;
+    line-height: 1.5;
+    margin-bottom: 24px;
+    text-align: center;
+  }
+  .options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .option {
+    padding: 18px 22px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-radius: 14px;
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    font-size: 1.1rem;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .option:hover:not(:disabled) {
+    background: rgba(255,255,255,0.2);
+    border-color: rgba(255,255,255,0.6);
+    transform: translateY(-2px);
+  }
+  .option:active:not(:disabled) { transform: translateY(0); }
+  .option:disabled { opacity: 0.55; cursor: not-allowed; }
+  .option .letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.22);
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .option.voted {
+    background: rgba(125,216,80,0.35);
+    border-color: #7dd850;
+  }
+  .option.voted .letter { background: #7dd850; color: #2d5016; }
+  .status {
+    margin-top: 22px;
+    padding: 14px;
+    border-radius: 10px;
+    font-size: 0.95rem;
+    text-align: center;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .status.success { background: rgba(46,204,113,0.22); border: 1px solid rgba(46,204,113,0.5); }
+  .status.error { background: rgba(231,76,60,0.25); border: 1px solid rgba(231,76,60,0.5); }
+  .status.info { background: rgba(255,255,255,0.08); opacity: 0.85; }
+  .status.hidden { display: none; }
+  .empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    opacity: 0.7;
+  }
+  .empty-state h2 { margin-bottom: 10px; font-size: 1.2rem; }
+  .empty-state p { font-size: 0.95rem; }
+  footer {
+    margin-top: 22px;
+    font-size: 0.82rem;
+    opacity: 0.65;
+    text-align: center;
+  }
+  footer a { color: #fff; text-decoration: underline; }
+</style>
+</head>
+<body>
+  <div class="card" id="card">
+    <div class="title-bar">
+      <span><span class="dot"></span>投票進行中</span>
+      <span id="totalCount">—</span>
+    </div>
+
+    <div id="content">
+      <div class="empty-state">
+        <h2>📡 讀取投票中…</h2>
+        <p>若長時間停留，請確認老師已開啟投票</p>
+      </div>
+    </div>
+
+    <div class="status hidden" id="status"></div>
+  </div>
+
+  <footer>
+    <a href="results.html" target="_blank">查看即時結果 →</a>
+  </footer>
+
+<script type="module">
+import {
+  db, collection, doc, addDoc, onSnapshot, serverTimestamp
+} from "./firebase-init.js";
+
+const POLL_ID = "current";
+const STORAGE_KEY = "voted_polls";
+
+const content = document.getElementById("content");
+const status = document.getElementById("status");
+const totalCountEl = document.getElementById("totalCount");
+
+function setStatus(msg, type) {
+  status.textContent = msg;
+  status.className = "status " + type;
+}
+
+function hasVoted(pollUid) {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY) || "{}";
+    const map = JSON.parse(raw);
+    return !!map[pollUid];
+  } catch { return false; }
+}
+function markVoted(pollUid, optionIndex) {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY) || "{}";
+    const map = JSON.parse(raw);
+    map[pollUid] = { optionIndex, at: Date.now() };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+  } catch {}
+}
+function getVotedIndex(pollUid) {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY) || "{}";
+    const map = JSON.parse(raw);
+    return map[pollUid]?.optionIndex ?? -1;
+  } catch { return -1; }
+}
+
+let currentPoll = null;
+let currentPollUid = null;
+
+// 監聽 polls/current
+const pollRef = doc(db, "polls", POLL_ID);
+onSnapshot(pollRef, (snap) => {
+  if (!snap.exists()) {
+    currentPoll = null;
+    content.innerHTML = `
+      <div class="empty-state">
+        <h2>⏸ 目前沒有進行中的投票</h2>
+        <p>請等待老師發布題目</p>
+      </div>`;
+    return;
+  }
+  currentPoll = snap.data();
+  // 使用 question + created_at 作為 poll uid，讓老師換題時 localStorage 不衝突
+  const createdAtMillis = currentPoll.created_at?.toMillis?.() ?? 0;
+  currentPollUid = `${POLL_ID}:${createdAtMillis}`;
+
+  if (currentPoll.active === false) {
+    content.innerHTML = `
+      <div class="empty-state">
+        <h2>🛑 投票已結束</h2>
+        <p>${escapeHtml(currentPoll.question || "")}</p>
+        <p style="margin-top:14px;"><a href="results.html" style="color:#7dd850;">查看結果 →</a></p>
+      </div>`;
+    return;
+  }
+
+  renderPoll();
+});
+
+// 監聽 votes（計數）
+onSnapshot(collection(db, "votes"), (snap) => {
+  let count = 0;
+  snap.forEach(d => {
+    if (d.data().poll_id === POLL_ID) count++;
+  });
+  totalCountEl.textContent = `累計 ${count} 票`;
+});
+
+function renderPoll() {
+  const letters = ["A","B","C","D","E","F","G","H","I","J"];
+  const alreadyVotedIdx = getVotedIndex(currentPollUid);
+  const opts = (currentPoll.options || []).slice(0, 10);
+
+  const optionsHtml = opts.map((opt, i) => `
+    <button class="option ${alreadyVotedIdx === i ? "voted" : ""}"
+            data-idx="${i}"
+            ${alreadyVotedIdx >= 0 ? "disabled" : ""}>
+      <span class="letter">${letters[i]}</span>
+      <span>${escapeHtml(opt)}</span>
+    </button>
+  `).join("");
+
+  content.innerHTML = `
+    <div class="question">${escapeHtml(currentPoll.question || "")}</div>
+    <div class="options">${optionsHtml}</div>
+  `;
+
+  if (alreadyVotedIdx >= 0) {
+    setStatus(`✅ 已投給 ${letters[alreadyVotedIdx]}：${opts[alreadyVotedIdx]}`, "success");
+  } else {
+    status.className = "status hidden";
+  }
+
+  content.querySelectorAll(".option").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      if (btn.disabled) return;
+      const idx = Number(btn.dataset.idx);
+      await submitVote(idx);
+    });
+  });
+}
+
+async function submitVote(optionIndex) {
+  if (hasVoted(currentPollUid)) {
+    setStatus("⚠️ 這個投票您已投過一次", "error");
+    return;
+  }
+  // 鎖所有按鈕
+  content.querySelectorAll(".option").forEach(b => b.disabled = true);
+  content.querySelector(`.option[data-idx="${optionIndex}"]`)?.classList.add("voted");
+  setStatus("送出中…", "info");
+
+  try {
+    await addDoc(collection(db, "votes"), {
+      poll_id: POLL_ID,
+      option_index: optionIndex,
+      created_at: serverTimestamp(),
+    });
+    markVoted(currentPollUid, optionIndex);
+    const letters = ["A","B","C","D","E","F","G","H","I","J"];
+    setStatus(`✅ 已投給 ${letters[optionIndex]}：${currentPoll.options[optionIndex]}`, "success");
+  } catch (err) {
+    console.error(err);
+    setStatus("❌ 送出失敗：" + (err.message || err.code || "未知錯誤"), "error");
+    // 解鎖允許重試
+    content.querySelectorAll(".option").forEach(b => b.disabled = false);
+    content.querySelector(`.option[data-idx="${optionIndex}"]`)?.classList.remove("voted");
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  }[c]));
+}
+</script>
+</body>
+</html>
